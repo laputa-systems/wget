@@ -76,7 +76,7 @@ AC_ARG_WITH([libpsl],
 
 dnl SSL: Configure SSL backend to use
 AC_ARG_WITH([ssl],
-  [AS_HELP_STRING([--with-ssl={gnutls,openssl,no}], [specify SSL backend. GNU TLS is the default.])])
+  [AS_HELP_STRING([--with-ssl={gnutls,openssl,libcurl,no}], [specify SSL backend. GNU TLS is the default.])])
 
 dnl Zlib: Configure use of zlib for compression
 AC_ARG_WITH([zlib],
@@ -518,7 +518,16 @@ AS_IF([test x"$with_zlib" != xno], [
   ])
 ])
 
-AS_IF([test x"$with_ssl" = xopenssl], [
+AS_IF([test x"$with_ssl" = xlibcurl], [
+  PKG_CHECK_MODULES([CURL], [libcurl >= 7.62.0], [
+    AC_MSG_NOTICE([compiling in support for SSL via libcurl (Rustls required at runtime)])
+    ssl_library="curl"
+    LIBS="$CURL_LIBS $LIBS"
+    CFLAGS="$CURL_CFLAGS -DHAVE_LIBCURL $CFLAGS"
+    AC_DEFINE([HAVE_LIBCURL], [1], [Define if using libcurl for SSL.])
+    ssl_found=yes
+  ], [AC_MSG_ERROR([--with-ssl=libcurl was given, but libcurl >= 7.62.0 was not found.])])
+], [test x"$with_ssl" = xopenssl], [
   if [test x"$with_libssl_prefix" = x]; then
     PKG_CHECK_MODULES([OPENSSL], [openssl], [
       AC_MSG_NOTICE([compiling in support for SSL via OpenSSL])
@@ -1003,6 +1012,7 @@ AM_CONDITIONAL([WITH_NTLM], [test "X$ENABLE_NTLM" = "Xyes"])
 AM_CONDITIONAL([WITH_OPIE], [test x"$ENABLE_OPIE" = x"yes"])
 AM_CONDITIONAL([WITH_OPENSSL], [test x"$ssl_library" = x"openssl"])
 AM_CONDITIONAL([WITH_GNUTLS], [test x"$ssl_library" = x"gnutls"])
+AM_CONDITIONAL([WITH_CURL], [test x"$ssl_library" = x"curl"])
 
 dnl
 dnl Create output

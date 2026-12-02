@@ -1794,6 +1794,10 @@ and only if you know what you are doing.
 @cindex SSL
 To support encrypted HTTP (HTTPS) downloads, Wget must be compiled
 with an external SSL library. The current default is GnuTLS.
+An experimental transport using libcurl can be selected at configure time
+with @samp{--with-ssl=libcurl}; it requires libcurl built with the Rustls
+backend. The GnuTLS backend remains the default. The libcurl transport
+rejects TLS settings it cannot represent rather than silently weakening them.
 In addition, Wget also supports HSTS (HTTP Strict Transport Security).
 If Wget is compiled without SSL support, none of these options are available.
 

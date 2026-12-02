@@ -82,6 +82,10 @@ if WITH_GNUTLS
 wget_SOURCES += gnutls.c
 endif
 
+if WITH_CURL
+wget_SOURCES += curl.c
+endif
+
 nodist_wget_SOURCES = version.c
 EXTRA_wget_SOURCES = iri.c metalink.c xattr.c
 LDADD = $(CODE_COVERAGE_LIBS) $(LIBOBJS) ../lib/libgnu.a \
@@ -105,6 +109,10 @@ LDADD = $(CODE_COVERAGE_LIBS) $(LIBOBJS) ../lib/libgnu.a \
  $(SELECT_LIB) \
  $(SERVENT_LIB) \
  $(SETLOCALE_NULL_LIB)
+
+if WITH_CURL
+LDADD += $(CURL_LIBS)
+endif
 
 AM_CPPFLAGS = -I$(top_builddir)/lib -I$(top_srcdir)/lib $(CODE_COVERAGE_CPPFLAGS)
 AM_CFLAGS = $(WERROR_CFLAGS) $(WARN_CFLAGS) $(CODE_COVERAGE_CFLAGS)

@@ -55,6 +55,10 @@ Compiling From Repository Sources
 
      * [29]GnuTLS to allow encrypted data transfer (HTTPS).
        You need the header files and the library installed.
+       An experimental libcurl transport is available with
+       --with-ssl=libcurl; it requires a libcurl build whose runtime TLS
+       backend reports Rustls. Unsupported TLS settings are rejected rather
+       than silently weakened.
        As an alternative, you can use [30]OpenSSL by specifying
        --with-ssl=openssl to the ./configure script.
        If you do not want HTTPS support, specify --without-ssl to the

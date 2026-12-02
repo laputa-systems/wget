@@ -800,7 +800,8 @@ _sni_hostname(const char *hostname)
    Returns true on success, false on failure.  */
 
 bool
-ssl_connect_wget (int fd, const char *hostname, int *continue_session)
+ssl_connect_wget (int fd, const char *hostname, int port _GL_UNUSED,
+                  int *continue_session)
 {
   SSL *conn;
   struct openssl_transport_context *ctx;
