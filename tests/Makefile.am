@@ -133,6 +133,7 @@ PX_TESTS = \
              Test-https-badcerts.px
 
 EXTRA_DIST = FTPServer.pm FTPTest.pm HTTPServer.pm HTTPTest.pm \
+             ftps-session-reuse.py \
              SSLTest.pm SSLServer.pm \
              WgetTests.pm WgetFeature.pm $(PX_TESTS) \
              certs valgrind-suppressions valgrind-suppressions-ssl
@@ -173,3 +174,8 @@ PX_LOG_COMPILER = $(PERL)
 AM_PX_LOG_FLAGS = -I$(srcdir)
 AM_TESTS_ENVIRONMENT = export WGETRC=; export SYSTEM_WGETRC=;\
  export VALGRIND_TESTS="@VALGRIND_TESTS@";
+
+WGET ?= ../src/wget$(EXEEXT)
+.PHONY: check-ftps-session-reuse
+check-ftps-session-reuse: ../src/wget$(EXEEXT)
+	WGET="$(WGET)" python3 $(srcdir)/ftps-session-reuse.py

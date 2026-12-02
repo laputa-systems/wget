@@ -801,7 +801,7 @@ _sni_hostname(const char *hostname)
 
 bool
 ssl_connect_wget (int fd, const char *hostname, int port _GL_UNUSED,
-                  int *continue_session)
+                  int *continue_session, bool create_session_share _GL_UNUSED)
 {
   SSL *conn;
   struct openssl_transport_context *ctx;

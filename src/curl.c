@@ -41,6 +41,8 @@ with Wget.  If not, see <http://www.gnu.org/licenses/>.  */
 struct curl_transport_context
 {
   CURL *easy;
+  CURLSH *session_share;
+  bool owns_session_share;
   CURLU *url_handle;
   struct curl_slist *resolve;
   char *url;
@@ -57,8 +59,43 @@ struct curl_transport_context
 };
 
 static bool curl_initialized;
-static CURLSH *ssl_session_share;
 static struct transport_implementation curl_transport;
+
+static CURLSH *
+curl_session_share_new (void)
+{
+  CURLSH *share = curl_share_init ();
+  CURLSHcode code;
+
+  if (!share)
+    return NULL;
+  code = curl_share_setopt (share, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION);
+  if (code != CURLSHE_OK)
+    {
+      logprintf (LOG_NOTQUIET, _("libcurl cannot create TLS session cache: %s\n"),
+                 curl_share_strerror (code));
+      curl_share_cleanup (share);
+      return NULL;
+    }
+  return share;
+}
+
+static void
+curl_transport_context_cleanup (struct curl_transport_context *ctx)
+{
+  if (ctx->easy)
+    curl_easy_cleanup (ctx->easy);
+  if (ctx->owns_session_share && ctx->session_share)
+    curl_share_cleanup (ctx->session_share);
+  if (ctx->resolve)
+    curl_slist_free_all (ctx->resolve);
+  if (ctx->url_handle)
+    curl_url_cleanup (ctx->url_handle);
+  if (ctx->url)
+    curl_free (ctx->url);
+  xfree (ctx->hostname);
+  xfree (ctx);
+}
 
 static bool
 curl_setopt (struct curl_transport_context *ctx, CURLoption option,
@@ -358,10 +395,10 @@ curl_configure_tls (struct curl_transport_context *ctx)
                               "client key password"))
     return false;
 
-  if (ssl_session_share)
+  if (ctx->session_share)
     {
       CURLcode code = curl_easy_setopt (ctx->easy, CURLOPT_SHARE,
-                                        ssl_session_share);
+                                        ctx->session_share);
       if (code != CURLE_OK)
         {
           logprintf (LOG_NOTQUIET, _("libcurl: cannot attach TLS session cache: %s\n"),
@@ -377,7 +414,6 @@ bool
 ssl_init (void)
 {
   const curl_version_info_data *version;
-  CURLSHcode share_code;
 
   if (curl_initialized)
     return true;
@@ -415,25 +451,6 @@ ssl_init (void)
       return false;
     }
 
-  ssl_session_share = curl_share_init ();
-  if (!ssl_session_share)
-    {
-      curl_global_cleanup ();
-      logputs (LOG_NOTQUIET, _("libcurl TLS session cache initialization failed.\n"));
-      return false;
-    }
-  share_code = curl_share_setopt (ssl_session_share, CURLSHOPT_SHARE,
-                                  CURL_LOCK_DATA_SSL_SESSION);
-  if (share_code != CURLSHE_OK)
-    {
-      logprintf (LOG_NOTQUIET, _("libcurl cannot share TLS sessions: %s\n"),
-                 curl_share_strerror (share_code));
-      curl_share_cleanup (ssl_session_share);
-      ssl_session_share = NULL;
-      curl_global_cleanup ();
-      return false;
-    }
-
   curl_initialized = true;
   return true;
 }
@@ -444,18 +461,16 @@ ssl_cleanup (void)
   if (!curl_initialized)
     return;
 
-  if (ssl_session_share)
-    curl_share_cleanup (ssl_session_share);
-  ssl_session_share = NULL;
   curl_global_cleanup ();
   curl_initialized = false;
 }
 
 bool
 ssl_connect_wget (int fd, const char *hostname, int port,
-                  int *continue_session)
+                  int *continue_session, bool create_session_share)
 {
   struct curl_transport_context *ctx;
+  struct curl_transport_context *control_ctx = NULL;
   CURLcode code;
   long verify_result = 0;
 
@@ -463,12 +478,10 @@ ssl_connect_wget (int fd, const char *hostname, int port,
     return false;
 
   if (continue_session && *continue_session >= 0
-      && (!fd_transport_context (*continue_session)
-          || strcmp (((struct curl_transport_context *)
-                      fd_transport_context (*continue_session))->hostname,
-                     hostname) != 0
-          || ((struct curl_transport_context *)
-              fd_transport_context (*continue_session))->port != port))
+      && (!(control_ctx = fd_transport_context (*continue_session))
+          || !control_ctx->session_share
+          || strcmp (control_ctx->hostname, hostname) != 0
+          || control_ctx->port != port))
     {
       logputs (LOG_NOTQUIET,
                _("libcurl cannot resume FTPS without the original control-channel session.\n"));
@@ -481,8 +494,15 @@ ssl_connect_wget (int fd, const char *hostname, int port,
   ctx->last_error = CURLE_OK;
   ctx->hostname = xstrdup (hostname);
   ctx->port = port;
+  if (control_ctx)
+    ctx->session_share = control_ctx->session_share;
+  else if (create_session_share)
+    {
+      ctx->session_share = curl_session_share_new ();
+      ctx->owns_session_share = true;
+    }
   ctx->easy = curl_easy_init ();
-  if (!ctx->easy
+  if ((create_session_share && !ctx->session_share) || !ctx->easy
       || !curl_build_url_and_resolve (ctx, hostname, port)
       || !curl_configure_tls (ctx))
     goto err;
@@ -518,16 +538,7 @@ ssl_connect_wget (int fd, const char *hostname, int port,
   return true;
 
 err:
-  if (ctx->easy)
-    curl_easy_cleanup (ctx->easy);
-  if (ctx->resolve)
-    curl_slist_free_all (ctx->resolve);
-  if (ctx->url_handle)
-    curl_url_cleanup (ctx->url_handle);
-  if (ctx->url)
-    curl_free (ctx->url);
-  xfree (ctx->hostname);
-  xfree (ctx);
+  curl_transport_context_cleanup (ctx);
   return false;
 }
 
@@ -773,16 +784,7 @@ curl_close (int fd, void *opaque)
 {
   struct curl_transport_context *ctx = opaque;
 
-  if (ctx->easy)
-    curl_easy_cleanup (ctx->easy);
-  if (ctx->resolve)
-    curl_slist_free_all (ctx->resolve);
-  if (ctx->url_handle)
-    curl_url_cleanup (ctx->url_handle);
-  if (ctx->url)
-    curl_free (ctx->url);
-  xfree (ctx->hostname);
-  xfree (ctx);
+  curl_transport_context_cleanup (ctx);
   close (fd);
 }
 
