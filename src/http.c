@@ -2208,7 +2208,7 @@ establish_connection (const struct url *u, const struct url **conn_ref,
 
       if (conn->scheme == SCHEME_HTTPS)
         {
-          if (!ssl_connect_wget (sock, u->host, NULL))
+          if (!ssl_connect_wget (sock, u->host, u->port, NULL, false))
             {
               CLOSE_INVALIDATE (sock);
               return CONSSLERR;

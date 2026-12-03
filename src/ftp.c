@@ -272,7 +272,8 @@ init_control_ssl_connection (int csock, struct url *u, bool *using_control_secur
     logputs (LOG_VERBOSE, "==> AUTH TLS ... ");
   if (opt.ftps_implicit || ftp_auth (csock, SCHEME_FTPS) == FTPOK)
     {
-      if (!ssl_connect_wget (csock, u->host, NULL))
+      if (!ssl_connect_wget (csock, u->host, u->port, NULL,
+                             opt.ftps_resume_ssl))
         {
           fd_close (csock);
           return CONSSLERR;
@@ -1546,11 +1547,12 @@ Error in server response, closing control connection.\n"));
       /* We should try to restore the existing SSL session in the data connection
        * and fall back to establishing a new session if the server doesn't want to restore it.
        */
-      if (!opt.ftps_resume_ssl || !ssl_connect_wget (dtsock, u->host, &csock))
+      if (!opt.ftps_resume_ssl
+          || !ssl_connect_wget (dtsock, u->host, u->port, &csock, false))
         {
           if (opt.ftps_resume_ssl)
             logputs (LOG_NOTQUIET, "Server does not want to resume the SSL session. Trying with a new one.\n");
-          if (!ssl_connect_wget (dtsock, u->host, NULL))
+          if (!ssl_connect_wget (dtsock, u->host, u->port, NULL, false))
             {
               fd_close (csock);
               fd_close (dtsock);
@@ -1564,9 +1566,10 @@ Error in server response, closing control connection.\n"));
 
       if (!ssl_check_certificate (dtsock, u->host))
         {
-          fd_close (csock);
           fd_close (dtsock);
-          err = CONERROR;
+          fd_close (csock);
+          con->csock = -1;
+          err = VERIFCERTERR;
           goto exit_error;
         }
     }
@@ -1600,9 +1603,9 @@ Error in server response, closing control connection.\n"));
     {
       logprintf (LOG_NOTQUIET, _("%s: %s, closing control connection.\n"),
                  con->target, strerror (errno));
+      fd_close (dtsock);
       fd_close (csock);
       con->csock = -1;
-      fd_close (dtsock);
       if (res == -2)
         return FWRITEERR;
       else if (res == -3)

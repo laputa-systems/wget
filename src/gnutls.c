@@ -853,7 +853,8 @@ set_prio_default (gnutls_session_t session)
 }
 
 bool
-ssl_connect_wget (int fd, const char *hostname, int *continue_session)
+ssl_connect_wget (int fd, const char *hostname, int port _GL_UNUSED,
+                  int *continue_session, bool create_session_share _GL_UNUSED)
 {
   struct wgnutls_transport_context *ctx;
   gnutls_session_t session;
