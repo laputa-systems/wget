@@ -296,6 +296,7 @@ curl_configure_tls (struct curl_transport_context *ctx)
                        "hostname verification")
       || !curl_setopt (ctx, CURLOPT_SSL_SESSIONID_CACHE, 1L,
                        "TLS session cache")
+      || !curl_setopt (ctx, CURLOPT_SSL_ENABLE_ALPN, 0L, "raw TLS transport")
       || !curl_setopt (ctx, CURLOPT_CONNECT_ONLY, 1L, "connect-only mode")
       || !curl_setopt (ctx, CURLOPT_NOSIGNAL, 1L, "signal handling")
       || !curl_setopt (ctx, CURLOPT_NETRC, (long) CURL_NETRC_IGNORED,

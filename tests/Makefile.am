@@ -133,7 +133,7 @@ PX_TESTS = \
              Test-https-badcerts.px
 
 EXTRA_DIST = FTPServer.pm FTPTest.pm HTTPServer.pm HTTPTest.pm \
-             ftps-session-reuse.py \
+             https-alpn.py ftps-session-reuse.py \
              SSLTest.pm SSLServer.pm \
              WgetTests.pm WgetFeature.pm $(PX_TESTS) \
              certs valgrind-suppressions valgrind-suppressions-ssl
@@ -179,3 +179,7 @@ WGET ?= ../src/wget$(EXEEXT)
 .PHONY: check-ftps-session-reuse
 check-ftps-session-reuse: ../src/wget$(EXEEXT)
 	WGET="$(WGET)" python3 $(srcdir)/ftps-session-reuse.py
+
+.PHONY: check-https-alpn
+check-https-alpn: ../src/wget$(EXEEXT)
+	WGET="$(WGET)" python3 $(srcdir)/https-alpn.py
